@@ -1,0 +1,9 @@
+{
+  "name": "ai-world-server",
+  "version": "1.0.0",
+  "description": "Serveur officiel AI WORLD",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
