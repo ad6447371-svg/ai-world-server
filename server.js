@@ -60,6 +60,7 @@ button {
 </style>
 </head>
 <body>
+
 <header>
 <h1>AI WORLD</h1>
 Votre assistant intelligent
@@ -111,6 +112,7 @@ form.addEventListener("submit", async (e) => {
 
     const data = await response.json();
     reply.textContent = data.reply;
+
   } catch (error) {
     reply.textContent = "Erreur de connexion. Réessayez.";
   }
@@ -120,6 +122,7 @@ form.addEventListener("submit", async (e) => {
 </html>`;
 
 const server = http.createServer((req, res) => {
+
   if (req.method === "GET" && req.url === "/") {
     res.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8"
@@ -139,30 +142,30 @@ const server = http.createServer((req, res) => {
       try {
         const { message } = JSON.parse(body);
 
-        if (!message || !process.env.OPENAI_API_KEY) {
+        const apiKey = process.env.GEMINI_API_KEY;
+
+        if (!message || !apiKey) {
           throw new Error("Configuration manquante");
         }
 
         const response = await fetch(
-          "https://api.openai.com/v1/chat/completions",
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
           {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "Authorization": "Bearer " + process.env.OPENAI_API_KEY
+              "x-goog-api-key": apiKey
             },
             body: JSON.stringify({
-              model: "gpt-4o-mini",
-              messages: [
-                {
-                  role: "system",
-                  content: "Tu es AI WORLD, un assistant intelligent, clair et utile. Réponds dans la langue de l'utilisateur."
-                },
-                {
-                  role: "user",
-                  content: message
-                }
-              ]
+              systemInstruction: {
+                parts: [{
+                  text: "Tu es AI WORLD, un assistant intelligent, clair et utile. Réponds dans la langue de l'utilisateur."
+                }]
+              },
+              contents: [{
+                role: "user",
+                parts: [{ text: message }]
+              }]
             })
           }
         );
@@ -170,19 +173,23 @@ const server = http.createServer((req, res) => {
         const data = await response.json();
 
         if (!response.ok) {
-          console.error("API error", data.error?.code);
-          throw new Error("Erreur API");
+          console.error("Gemini error", data.error?.status);
+          throw new Error("Erreur Gemini");
         }
+
+        const reply =
+          data.candidates?.[0]?.content?.parts?.[0]?.text
+          || "Je n'ai pas pu générer de réponse.";
 
         res.writeHead(200, {
           "Content-Type": "application/json; charset=utf-8"
         });
 
-        res.end(JSON.stringify({
-          reply: data.choices[0].message.content
-        }));
+        res.end(JSON.stringify({ reply }));
 
       } catch (error) {
+        console.error(error.message);
+
         res.writeHead(500, {
           "Content-Type": "application/json; charset=utf-8"
         });
@@ -203,4 +210,3 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, () => {
   console.log("AI WORLD fonctionne sur le port " + PORT);
 });
-  
