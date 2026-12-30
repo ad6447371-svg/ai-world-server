@@ -2,107 +2,79 @@ const http = require("http");
 
 const PORT = process.env.PORT || 3000;
 
-const server = http.createServer((req, res) => {
-  res.writeHead(200, {
-    "Content-Type": "text/html; charset=utf-8"
-  });
-
-  res.end(`
-<!DOCTYPE html>
+const page = `<!DOCTYPE html>
 <html lang="fr">
 <head>
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI WORLD</title>
-
 <style>
 * { box-sizing: border-box; }
-
 body {
   margin: 0;
   font-family: Arial, sans-serif;
-  background: #f0f7ff;
+  background: #eef7ff;
   color: #1456b8;
 }
-
 header {
-  background: #2563eb;
+  background: #245be8;
   color: white;
-  padding: 18px;
-  font-size: 24px;
-  font-weight: bold;
-}
-
-header small {
-  display: block;
-  font-size: 13px;
-  font-weight: normal;
-}
-
-#chat {
   padding: 20px;
-  padding-bottom: 90px;
 }
-
-.message {
-  background: white;
+h1 { margin: 0; }
+#chat {
+  height: 75vh;
+  overflow-y: auto;
+  padding: 20px;
+}
+.bubble {
   padding: 15px;
-  border-radius: 15px;
-  margin-bottom: 12px;
-  overflow-wrap: anywhere;
+  margin-bottom: 15px;
+  border-radius: 20px;
+  background: white;
+  white-space: pre-wrap;
 }
-
 .user {
-  background: #2563eb;
+  background: #245be8;
   color: white;
 }
-
 form {
-  position: fixed;
-  bottom: 0;
-  width: 100%;
   display: flex;
   gap: 8px;
   padding: 12px;
-  background: white;
 }
-
 input {
   flex: 1;
   min-width: 0;
-  padding: 14px;
+  padding: 15px;
   border: 1px solid #ddd;
-  border-radius: 25px;
-  font-size: 16px;
+  border-radius: 30px;
 }
-
 button {
-  border: none;
-  background: #2563eb;
+  background: #245be8;
   color: white;
-  padding: 12px 18px;
-  border-radius: 25px;
+  border: none;
+  padding: 15px;
+  border-radius: 30px;
 }
 </style>
 </head>
-
 <body>
 <header>
-  AI WORLD
-  <small>Votre assistant intelligent</small>
+<h1>AI WORLD</h1>
+Votre assistant intelligent
 </header>
 
 <div id="chat">
-  <div class="message">
-    Bonjour ! Bienvenue sur AI WORLD.
-    Comment puis-je vous aider ?
-  </div>
+<div class="bubble">
+Bonjour ! Bienvenue sur AI WORLD.
+Comment puis-je vous aider ?
+</div>
 </div>
 
 <form id="form">
-  <input id="message"
-    placeholder="Écrivez votre message..."
-    autocomplete="off">
-  <button type="submit">Envoyer</button>
+<input id="message" placeholder="Écrivez votre message..." required>
+<button type="submit">Envoyer</button>
 </form>
 
 <script>
@@ -110,37 +82,125 @@ const form = document.getElementById("form");
 const input = document.getElementById("message");
 const chat = document.getElementById("chat");
 
-function addMessage(text, user) {
+function add(text, type) {
   const div = document.createElement("div");
-  div.className = user ? "message user" : "message";
+  div.className = "bubble " + type;
   div.textContent = text;
   chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
 }
 
-form.addEventListener("submit", function(event) {
-  event.preventDefault();
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const message = input.value.trim();
+  if (!message) return;
 
-  const text = input.value.trim();
-  if (!text) return;
-
-  addMessage(text, true);
+  add(message, "user");
   input.value = "";
+  const reply = add("Réflexion en cours...", "");
 
-  addMessage(
-    "Votre message a bien été reçu. " +
-    "L'intelligence artificielle sera bientôt connectée.",
-    false
-  );
+  try {
+    const response = await fetch("/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ message })
+    });
 
-  window.scrollTo(0, document.body.scrollHeight);
+    const data = await response.json();
+    reply.textContent = data.reply;
+  } catch (error) {
+    reply.textContent = "Erreur de connexion. Réessayez.";
+  }
 });
 </script>
-
 </body>
-</html>
-  `);
+</html>`;
+
+const server = http.createServer((req, res) => {
+  if (req.method === "GET" && req.url === "/") {
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8"
+    });
+    return res.end(page);
+  }
+
+  if (req.method === "POST" && req.url === "/chat") {
+    let body = "";
+
+    req.on("data", chunk => {
+      body += chunk;
+      if (body.length > 100000) req.destroy();
+    });
+
+    req.on("end", async () => {
+      try {
+        const { message } = JSON.parse(body);
+
+        if (!message || !process.env.OPENAI_API_KEY) {
+          throw new Error("Configuration manquante");
+        }
+
+        const response = await fetch(
+          "https://api.openai.com/v1/chat/completions",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": "Bearer " + process.env.OPENAI_API_KEY
+            },
+            body: JSON.stringify({
+              model: "gpt-4o-mini",
+              messages: [
+                {
+                  role: "system",
+                  content: "Tu es AI WORLD, un assistant intelligent, clair et utile. Réponds dans la langue de l'utilisateur."
+                },
+                {
+                  role: "user",
+                  content: message
+                }
+              ]
+            })
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          console.error("API error", data.error?.code);
+          throw new Error("Erreur API");
+        }
+
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8"
+        });
+
+        res.end(JSON.stringify({
+          reply: data.choices[0].message.content
+        }));
+
+      } catch (error) {
+        res.writeHead(500, {
+          "Content-Type": "application/json; charset=utf-8"
+        });
+
+        res.end(JSON.stringify({
+          reply: "L'IA est momentanément indisponible. Vérifiez la configuration du serveur."
+        }));
+      }
+    });
+
+    return;
+  }
+
+  res.writeHead(404);
+  res.end("Page introuvable");
 });
 
 server.listen(PORT, () => {
-  console.log("AI WORLD lancé !");
+  console.log("AI WORLD fonctionne sur le port " + PORT);
 });
+  
