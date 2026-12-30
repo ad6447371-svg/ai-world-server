@@ -121,8 +121,8 @@ form.addEventListener("submit", async (e) => {
 </body>
 </html>`;
 
-const server = http.createServer((req, res) => {
 
+        const server = http.createServer((req, res) => {
   if (req.method === "GET" && req.url === "/") {
     res.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8"
@@ -142,9 +142,7 @@ const server = http.createServer((req, res) => {
       try {
         const { message } = JSON.parse(body);
 
-        const apiKey = process.env.GEMINI_API_KEY;
-
-        if (!message || !apiKey) {
+        if (!message || !process.env.GEMINI_API_KEY) {
           throw new Error("Configuration manquante");
         }
 
@@ -154,7 +152,7 @@ const server = http.createServer((req, res) => {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "x-goog-api-key": apiKey
+              "x-goog-api-key": process.env.GEMINI_API_KEY
             },
             body: JSON.stringify({
               systemInstruction: {
@@ -163,7 +161,6 @@ const server = http.createServer((req, res) => {
                 }]
               },
               contents: [{
-                role: "user",
                 parts: [{ text: message }]
               }]
             })
@@ -173,19 +170,17 @@ const server = http.createServer((req, res) => {
         const data = await response.json();
 
         if (!response.ok) {
-          console.error("Gemini error", data.error?.status);
-          throw new Error("Erreur Gemini");
+          console.error("Erreur Gemini", data.error?.message);
+          throw new Error("Erreur API");
         }
-
-        const reply =
-          data.candidates?.[0]?.content?.parts?.[0]?.text
-          || "Je n'ai pas pu générer de réponse.";
 
         res.writeHead(200, {
           "Content-Type": "application/json; charset=utf-8"
         });
 
-        res.end(JSON.stringify({ reply }));
+        res.end(JSON.stringify({
+          reply: data.candidates[0].content.parts[0].text
+        }));
 
       } catch (error) {
         console.error(error.message);
